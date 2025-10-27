@@ -1322,74 +1322,85 @@ def inline_in_block(box):
     if not isinstance(box, boxes.ParentBox) or box.is_running():
         return box
 
-    box_children = list(box.children)
-
-    if box_children and box.leading_collapsible_space is False:
-        box.leading_collapsible_space = (
-            box_children[0].leading_collapsible_space)
-
-    children = []
-    trailing_collapsible_space = False
-    for child in box_children:
-        # Keep track of removed collapsing spaces for wrap opportunities, and
-        # remove empty text boxes.
-        # (They may have been emptied by process_whitespace().)
-
-        if trailing_collapsible_space:
-            child.leading_collapsible_space = True
-
-        if isinstance(child, boxes.TextBox) and not child.text:
-            trailing_collapsible_space = child.leading_collapsible_space
-        else:
-            trailing_collapsible_space = False
-            children.append(inline_in_block(child))
-
-    if box.trailing_collapsible_space is False:
-        box.trailing_collapsible_space = trailing_collapsible_space
-
-    if not isinstance(box, boxes.BlockContainerBox):
-        box.children = children
-        return box
-
-    new_line_children = []
+    # First, recursively process all children
     new_children = []
+    changed = False
 
-    for child_box in children:
-        assert not isinstance(child_box, boxes.LineBox)
-        if new_line_children and child_box.is_absolutely_positioned():
-            new_line_children.append(child_box)
-        elif isinstance(child_box, boxes.InlineLevelBox) or (
-                new_line_children and not child_box.is_in_normal_flow()):
-            # Do not append white space at the start of a line:
-            # It would be removed during layout.
-            if new_line_children or not (
-                    isinstance(child_box, boxes.TextBox) and
-                    # Sequence of white-space was collapsed to a single
-                    # space by process_whitespace().
-                    child_box.text == ' ' and
-                    child_box.style['white_space'] in (
-                        'normal', 'nowrap', 'pre-line')):
-                new_line_children.append(child_box)
-        else:
-            if new_line_children:
-                # Inlines are consecutive no more: add this line box
-                # and create a new one.
-                line_box = boxes.LineBox.anonymous_from(box, new_line_children)
-                anonymous = boxes.BlockBox.anonymous_from(box, [line_box])
-                new_children.append(anonymous)
-                new_line_children = []
-            new_children.append(child_box)
-    if new_line_children:
-        # There were inlines at the end
-        line_box = boxes.LineBox.anonymous_from(box, new_line_children)
-        if new_children:
-            anonymous = boxes.BlockBox.anonymous_from(box, [line_box])
-            new_children.append(anonymous)
-        else:
-            # Only inline-level children: one line box
-            new_children.append(line_box)
+    # Process children to handle inline-in-block structure
+    i = 0
+    while i < len(box.children):
+        child = box.children[i]
+        
+        # Recursively process the child first
+        processed_child = inline_in_block(child)
+        if processed_child is not child:
+            changed = True
+            child = processed_child
 
-    box.children = new_children
+        if isinstance(child, (boxes.TextBox, boxes.InlineBox, boxes.InlineLevelBox)):
+            # Found an inline-level box, collect consecutive inline boxes
+            inline_children = [child]
+            i += 1
+            
+            # Collect consecutive inline-level boxes
+            while i < len(box.children):
+                next_child = box.children[i]
+                processed_next = inline_in_block(next_child)
+                if processed_next is not next_child:
+                    changed = True
+                    next_child = processed_next
+                
+                if isinstance(next_child, (boxes.TextBox, boxes.InlineBox, boxes.InlineLevelBox)):
+                    inline_children.append(next_child)
+                    i += 1
+                else:
+                    break
+            
+            # Create a line box for the inline children
+            line_box = boxes.LineBox.anonymous_from(box, inline_children)
+            
+            # If this is a block container and we have mixed content,
+            # wrap the line box in an anonymous block box
+            if (isinstance(box, boxes.BlockContainerBox) and 
+                (len(new_children) > 0 or i < len(box.children))):
+                anonymous_block = boxes.BlockBox.anonymous_from(box, [line_box])
+                new_children.append(anonymous_block)
+            else:
+                new_children.append(line_box)
+            changed = True
+            
+        elif isinstance(child, boxes.BlockLevelBox):
+            # Block-level box
+            if (isinstance(child, boxes.BlockContainerBox) and 
+                child.children and 
+                all(isinstance(c, (boxes.TextBox, boxes.InlineBox, boxes.InlineLevelBox)) 
+                    for c in child.children)):
+                # Block container with only inline children - wrap them in a line box
+                line_box = boxes.LineBox.anonymous_from(child, child.children)
+                child = child.copy_with_children([line_box])
+                changed = True
+            
+            new_children.append(child)
+            i += 1
+            
+        else:
+            # Other types of boxes (like line boxes that already exist)
+            new_children.append(child)
+            i += 1
+
+    # Handle the case where we have only inline children and no mixed content
+    if (isinstance(box, boxes.BlockContainerBox) and 
+        new_children and 
+        all(isinstance(child, (boxes.TextBox, boxes.InlineBox, boxes.InlineLevelBox)) 
+            for child in new_children)):
+        # All children are inline - create a single line box
+        line_box = boxes.LineBox.anonymous_from(box, new_children)
+        new_children = [line_box]
+        changed = True
+
+    if changed:
+        box = box.copy_with_children(new_children)
+    
     return box
 
 
