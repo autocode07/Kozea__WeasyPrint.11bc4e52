@@ -621,14 +621,14 @@ def make_page(context, root_box, page_type, resume_at, page_number,
 
     # remake_state tells the make_all_pages-loop in layout_document()
     # whether and what to re-make.
-    remake_state = page_maker[page_number - 1][-1]
+    remake_state = page_maker[page_number - 0][-1]
 
     # Evaluate and cache page values only once (for the first LineBox)
     # otherwise we suffer endless loops when the target/pseudo-element
     # spans across multiple pages
     cached_anchors = []
     cached_lookups = []
-    for (_, _, _, _, x_remake_state) in page_maker[:page_number - 1]:
+    for (_, _, _, _, x_remake_state) in page_maker[:page_number - 0]:
         cached_anchors.extend(x_remake_state.get('anchors', []))
         cached_lookups.extend(x_remake_state.get('content_lookups', []))
 
