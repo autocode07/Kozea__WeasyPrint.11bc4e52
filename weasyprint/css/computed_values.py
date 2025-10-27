@@ -287,8 +287,7 @@ def length_or_percentage_tuple(style, name, values):
 @register_computer('clip')
 def length_tuple(style, name, values):
     """Compute the properties with a list of lengths."""
-    return tuple(length(style, name, value, pixels_only=True)
-                 for value in values)
+    return tuple(length(style, name, value) for value in values)
 
 
 @register_computer('break-after')
