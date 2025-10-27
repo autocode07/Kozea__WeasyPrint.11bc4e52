@@ -640,7 +640,7 @@ class AnonymousStyle(dict):
         return value
 
 
-class ComputedStyle(dict):
+class ComputedStyle():
     """Computed style used for non-anonymous boxes."""
     def __init__(self, parent_style, cascaded, element, pseudo_type,
                  root_style, base_url):
