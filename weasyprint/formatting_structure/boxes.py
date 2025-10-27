@@ -316,7 +316,7 @@ class Box:
         return False
 
 
-class ParentBox(Box):
+class ParentBox():
     """A box that has children."""
     def __init__(self, element_tag, style, element, children):
         super().__init__(element_tag, style, element)
