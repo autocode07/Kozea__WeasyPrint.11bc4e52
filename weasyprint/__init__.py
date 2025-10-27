@@ -118,8 +118,8 @@ class HTML:
         return [HTML5_PH_STYLESHEET]
 
     def render(self, stylesheets=None, presentational_hints=False,
-               optimize_size=('fonts',), font_config=None, counter_style=None,
-               image_cache=None, forms=False):
+        optimize_size=('fonts',), font_config=None, counter_style=None,
+        image_cache=None, forms=False):
         """Lay out and paginate the document, but do not (yet) export it.
 
         This returns a :class:`document.Document` object which provides
@@ -143,9 +143,50 @@ class HTML:
         :returns: A :class:`document.Document` object.
 
         """
-        return Document._render(
-            self, stylesheets, presentational_hints, optimize_size,
-            font_config, counter_style, image_cache, forms)
+        PROGRESS_LOGGER.info('Step 3 - Applying CSS')
+    
+        # Collect all stylesheets in order: UA -> presentational hints -> user
+        all_stylesheets = []
+    
+        # Add user agent stylesheets
+        all_stylesheets.extend(self._ua_stylesheets(forms))
+    
+        # Add presentational hints stylesheet if enabled
+        if presentational_hints:
+            all_stylesheets.extend(self._ph_stylesheets())
+    
+        # Add user-provided stylesheets
+        if stylesheets:
+            for stylesheet in stylesheets:
+                if isinstance(stylesheet, CSS):
+                    all_stylesheets.append(stylesheet)
+                else:
+                    # Convert filename, URL, or file object to CSS object
+                    all_stylesheets.append(CSS(
+                        guess=stylesheet,
+                        base_url=self.base_url,
+                        url_fetcher=self.url_fetcher,
+                        media_type=self.media_type,
+                        font_config=font_config,
+                        counter_style=counter_style
+                    ))
+    
+        # Handle counter styles
+        all_counter_styles = self._ua_counter_style()
+        if counter_style:
+            all_counter_styles.append(counter_style)
+    
+        # Create and return Document
+        return Document(
+            self.wrapper_element,
+            all_stylesheets,
+            all_counter_styles,
+            self.base_url,
+            self.url_fetcher,
+            font_config,
+            optimize_size,
+            image_cache
+        )
 
     def write_pdf(self, target=None, stylesheets=None, zoom=1,
                   attachments=None, finisher=None, presentational_hints=False,
